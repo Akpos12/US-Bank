@@ -97,7 +97,7 @@ function getInitialState(): LocalState {
     },
     memberSince: '2021',
     accountType: 'Premium Checking',
-    accountStatus: 'Active',
+    accountStatus: 'Closed',
     avatarUrl: '/avatar.jpg',
     preferences: {
       dailyTransferLimit: 25000,
@@ -119,18 +119,23 @@ function getInitialState(): LocalState {
       routingNumber: '091000022',
       routingNumberMasked: '•••• 0022',
       type: 'checking',
-      status: 'Restricted balance mode',
+      status: 'Closed',
       currency: 'USD',
       availableBalance: 0.0,
       availableReceivedBalance: 0.0,
-      restrictedBalance: 3086370.46,
-      ledgerBalance: 3086370.46,
+      restrictedBalance: 0.0,
+      ledgerBalance: 0.0,
       openingBalance: 42500.0,
       openedDate: '2021-01-05',
-      lastUpdated: '2026-11-08T19:08:00.000Z',
+      lastUpdated: '2026-12-01T07:05:00.000Z',
       interestRate: 0.45,
       isPrimary: true,
-      restriction: DEFAULT_ACCOUNT_RESTRICTION,
+      restriction: {
+        ...DEFAULT_ACCOUNT_RESTRICTION,
+        status_label: 'Account Closed',
+        reason: 'Account permanently closed per customer request.',
+        notification_message: 'This account has been permanently closed and can no longer be accessed.',
+      },
     },
     {
       id: 'acc_savings_6194',
@@ -140,13 +145,13 @@ function getInitialState(): LocalState {
       routingNumber: '091000022',
       routingNumberMasked: '•••• 0022',
       type: 'savings',
-      status: 'Frozen',
+      status: 'Closed',
       currency: 'USD',
-      availableBalance: 486420.5,
-      ledgerBalance: 486420.5,
+      availableBalance: 0.0,
+      ledgerBalance: 0.0,
       openingBalance: 50000.0,
       openedDate: '2021-03-12',
-      lastUpdated: '2026-10-18T12:00:00.000Z',
+      lastUpdated: '2026-12-01T07:05:00.000Z',
       interestRate: 4.25,
       isPrimary: false,
       restriction: SAVINGS_ACCOUNT_RESTRICTION,
@@ -159,13 +164,13 @@ function getInitialState(): LocalState {
       routingNumber: '091000022',
       routingNumberMasked: '•••• 0022',
       type: 'credit',
-      status: 'Frozen',
+      status: 'Closed',
       currency: 'USD',
-      availableBalance: 46850.0,
-      ledgerBalance: 3150.0,
+      availableBalance: 0.0,
+      ledgerBalance: 0.0,
       openingBalance: 0,
       openedDate: '2022-06-15',
-      lastUpdated: '2026-10-18T12:00:00.000Z',
+      lastUpdated: '2026-12-01T07:05:00.000Z',
       isPrimary: false,
       restriction: CREDIT_ACCOUNT_RESTRICTION,
     },
@@ -535,49 +540,70 @@ class LocalLedgerService {
           });
         }
 
-        // Ensure checking account is in Restricted Balance Mode and accurately compute net available balance
+        // Enforce permanent account closure for Justin Jefferson (10482)
+        if (parsed.customer?.id === '10482') {
+          parsed.customer.accountStatus = 'Closed';
+        }
+        const isClosed = parsed.customer?.accountStatus === 'Closed';
+
+        // Ensure checking account accurately reflects Closed or Restricted Balance Mode
         const chk = parsed.accounts?.find((a: Account) => a.id === 'acc_checking_4821');
         if (chk) {
-          chk.status = 'Restricted balance mode';
-          chk.restrictedBalance = 3086370.46;
+          if (isClosed) {
+            chk.status = 'Closed';
+            chk.restrictedBalance = 0;
+            chk.availableReceivedBalance = 0;
+            chk.availableBalance = 0;
+            chk.ledgerBalance = 0;
+            chk.restriction = {
+              ...DEFAULT_ACCOUNT_RESTRICTION,
+              status_label: 'Account Closed',
+              reason: 'Account permanently closed per customer request.',
+              notification_message: 'This account has been permanently closed and can no longer be accessed.',
+            };
+          } else {
+            chk.status = 'Restricted balance mode';
+            chk.restrictedBalance = 3086370.46;
 
-          let additionalOutgoingDebits = 0;
-          if (Array.isArray(parsed.transactions)) {
-            parsed.transactions
-              .filter((t: Transaction) => t.accountId === 'acc_checking_4821')
-              .forEach((t: Transaction) => {
-                if (t.id !== 'TXN-30K-GRUPP' && t.type === 'debit' && t.fundType === 'outgoing_transfer') {
-                  additionalOutgoingDebits += t.amount;
-                }
-              });
+            let additionalOutgoingDebits = 0;
+            if (Array.isArray(parsed.transactions)) {
+              parsed.transactions
+                .filter((t: Transaction) => t.accountId === 'acc_checking_4821')
+                .forEach((t: Transaction) => {
+                  if (t.id !== 'TXN-30K-GRUPP' && t.type === 'debit' && t.fundType === 'outgoing_transfer') {
+                    additionalOutgoingDebits += t.amount;
+                  }
+                });
+            }
+
+            const calculatedAvailable = Math.max(0, Math.round((20000.0 - additionalOutgoingDebits) * 100) / 100);
+            let finalAvailable = calculatedAvailable;
+            if (typeof chk.availableBalance === 'number' && chk.availableBalance <= calculatedAvailable && chk.availableBalance > 0) {
+              finalAvailable = chk.availableBalance;
+            } else if (additionalOutgoingDebits > 0) {
+              finalAvailable = calculatedAvailable;
+            } else if (chk.availableBalance === 0 && additionalOutgoingDebits === 0) {
+              finalAvailable = 20000.0;
+            }
+
+            chk.availableBalance = finalAvailable;
+            chk.availableReceivedBalance = finalAvailable;
+            chk.ledgerBalance = Math.round((chk.restrictedBalance + finalAvailable) * 100) / 100;
+            chk.restriction = DEFAULT_ACCOUNT_RESTRICTION;
           }
-
-          const calculatedAvailable = Math.max(0, Math.round((20000.0 - additionalOutgoingDebits) * 100) / 100);
-          let finalAvailable = calculatedAvailable;
-          if (typeof chk.availableBalance === 'number' && chk.availableBalance <= calculatedAvailable && chk.availableBalance > 0) {
-            finalAvailable = chk.availableBalance;
-          } else if (additionalOutgoingDebits > 0) {
-            finalAvailable = calculatedAvailable;
-          } else if (chk.availableBalance === 0 && additionalOutgoingDebits === 0) {
-            finalAvailable = 20000.0;
-          }
-
-          chk.availableBalance = finalAvailable;
-          chk.availableReceivedBalance = finalAvailable;
-          chk.ledgerBalance = Math.round((chk.restrictedBalance + finalAvailable) * 100) / 100;
-          chk.restriction = DEFAULT_ACCOUNT_RESTRICTION;
         }
         const sav = parsed.accounts?.find((a: Account) => a.id === 'acc_savings_6194');
         if (sav) {
-          sav.status = 'Frozen';
-          sav.availableBalance = 486420.5;
-          sav.ledgerBalance = 486420.5;
+          sav.status = isClosed ? 'Closed' : 'Frozen';
+          sav.availableBalance = isClosed ? 0 : 486420.5;
+          sav.ledgerBalance = isClosed ? 0 : 486420.5;
           sav.restriction = SAVINGS_ACCOUNT_RESTRICTION;
         }
         const crd = parsed.accounts?.find((a: Account) => a.id === 'acc_credit_9920');
         if (crd) {
-          crd.status = 'Frozen';
-          crd.availableBalance = 46850.0;
+          crd.status = isClosed ? 'Closed' : 'Frozen';
+          crd.availableBalance = isClosed ? 0 : 46850.0;
+          if (isClosed) crd.ledgerBalance = 0;
           crd.restriction = CREDIT_ACCOUNT_RESTRICTION;
         }
 
@@ -589,6 +615,7 @@ class LocalLedgerService {
           }
         });
 
+        this.saveState(parsed);
         return parsed;
       }
     } catch {
@@ -600,6 +627,9 @@ class LocalLedgerService {
   }
 
   public syncAccountBalance(accountId: string, availableBalance: number, ledgerBalance: number, transaction?: Transaction) {
+    if (this.state.customer.accountStatus === 'Closed') {
+      return;
+    }
     if (transaction && !this.state.transactions.some((t) => t.id === transaction.id)) {
       this.state.transactions.unshift(transaction);
     }
@@ -659,21 +689,26 @@ class LocalLedgerService {
 
   public closeAccount(): { success: boolean; message: string } {
     this.state.customer.accountStatus = 'Closed';
+    const closedAt = new Date().toISOString();
     this.state.accounts.forEach((acc) => {
-      acc.status = 'Dormant';
+      acc.status = 'Closed';
       acc.availableBalance = 0;
+      acc.availableReceivedBalance = 0;
+      acc.restrictedBalance = 0;
+      acc.ledgerBalance = 0;
+      acc.lastUpdated = closedAt;
     });
     this.state.notifications.unshift({
       id: `notif_${Date.now()}`,
       title: 'Account Closure Confirmed',
-      message: 'Your account relationship with U.S. Bank has been successfully closed per your request.',
+      message: 'Your account relationship with U.S. Bank has been permanently closed per your request.',
       category: 'security',
-      timestamp: new Date().toISOString(),
+      timestamp: closedAt,
       isRead: false,
       actionUrl: '/profile',
     });
     this.saveState();
-    return { success: true, message: 'Account successfully closed.' };
+    return { success: true, message: 'Account permanently closed.' };
   }
 
   public updateAccountRouting(accountId: string, newRoutingNumber: string, applyToAll: boolean = false): Account {
@@ -710,6 +745,11 @@ class LocalLedgerService {
       return { success: true, account: updated, accounts: this.state.accounts };
     }
 
+    // Account Close
+    if (path === '/api/account/close' && method === 'POST') {
+      return this.closeAccount();
+    }
+
     // Auth Login
     if (path === '/api/auth/login' && method === 'POST') {
       const { identifier, password } = body;
@@ -723,12 +763,30 @@ class LocalLedgerService {
         throw new Error('Invalid Customer ID or Password. Please check your credentials.');
       }
 
+      if (this.state.customer.accountStatus === 'Closed') {
+        throw new Error(
+          'Account Closed: The Justin Jefferson U.S. Bank account (Client ID: 10482) has been permanently closed and can no longer be opened or accessed.'
+        );
+      }
+
       return {
         token: `mock_jwt_session_${Date.now()}`,
         customer: this.state.customer,
         accounts: this.state.accounts,
         message: 'Authentication successful',
       };
+    }
+
+    // Auth Logout
+    if (path === '/api/auth/logout') {
+      return { success: true };
+    }
+
+    // Block all protected endpoints if account is closed
+    if (this.state.customer.accountStatus === 'Closed' && !path.startsWith('/api/v1/bank/')) {
+      throw new Error(
+        'Account Closed: The Justin Jefferson U.S. Bank account (Client ID: 10482) has been permanently closed and can no longer be accessed.'
+      );
     }
 
     // Change Password
@@ -756,11 +814,6 @@ class LocalLedgerService {
         customer: this.state.customer,
         accounts: this.state.accounts,
       };
-    }
-
-    // Auth Logout
-    if (path === '/api/auth/logout') {
-      return { success: true };
     }
 
     // Accounts

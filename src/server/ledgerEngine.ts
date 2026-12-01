@@ -284,7 +284,7 @@ function generateSeedData(): LedgerData {
     },
     memberSince: '2021',
     accountType: 'Premium Checking',
-    accountStatus: 'Active',
+    accountStatus: 'Closed',
     avatarUrl: '/avatar.jpg',
     preferences: {
       dailyTransferLimit: 25000,
@@ -428,7 +428,7 @@ function generateSeedData(): LedgerData {
   transactions.unshift(COMPLETED_GRUPP_TRANSACTION_20K);
 
   const initialAvailableReceived = 0.0;
-  const totalLedgerBalance = RESTRICTED_LOCKED_BALANCE;
+  const totalLedgerBalance = 0.0;
 
   const accounts: Account[] = [
     {
@@ -439,18 +439,23 @@ function generateSeedData(): LedgerData {
       routingNumber: '091000022',
       routingNumberMasked: '•••• 0022',
       type: 'checking',
-      status: 'Restricted balance mode',
+      status: 'Closed',
       currency: 'USD',
-      restrictedBalance: RESTRICTED_LOCKED_BALANCE,
+      restrictedBalance: 0.0,
       availableReceivedBalance: initialAvailableReceived,
       availableBalance: initialAvailableReceived,
       ledgerBalance: totalLedgerBalance,
       openingBalance: initialOpeningBalance,
       openedDate: '2021-01-05',
-      lastUpdated: '2026-11-08T19:08:00.000Z',
+      lastUpdated: '2026-12-01T07:05:00.000Z',
       interestRate: 0.45,
       isPrimary: true,
-      restriction: RESTRICTED_MODE_ACCOUNT_RESTRICTION,
+      restriction: {
+        ...RESTRICTED_MODE_ACCOUNT_RESTRICTION,
+        status_label: 'Account Closed',
+        reason: 'Account permanently closed per customer request.',
+        notification_message: 'This account has been permanently closed and can no longer be accessed.',
+      },
     },
     {
       id: 'acc_savings_6194',
@@ -460,13 +465,13 @@ function generateSeedData(): LedgerData {
       routingNumber: '091000022',
       routingNumberMasked: '•••• 0022',
       type: 'savings',
-      status: 'Frozen',
+      status: 'Closed',
       currency: 'USD',
-      availableBalance: 486420.5,
-      ledgerBalance: 486420.5,
+      availableBalance: 0.0,
+      ledgerBalance: 0.0,
       openingBalance: 50000.0,
       openedDate: '2021-03-12',
-      lastUpdated: '2026-10-18T12:00:00.000Z',
+      lastUpdated: '2026-12-01T07:05:00.000Z',
       interestRate: 4.25,
       isPrimary: false,
       restriction: SAVINGS_ACCOUNT_RESTRICTION,
@@ -479,13 +484,13 @@ function generateSeedData(): LedgerData {
       routingNumber: '091000022',
       routingNumberMasked: '•••• 0022',
       type: 'credit',
-      status: 'Frozen',
+      status: 'Closed',
       currency: 'USD',
-      availableBalance: 46850.0,
-      ledgerBalance: 3150.0,
+      availableBalance: 0.0,
+      ledgerBalance: 0.0,
       openingBalance: 0,
       openedDate: '2022-06-15',
-      lastUpdated: '2026-10-18T12:00:00.000Z',
+      lastUpdated: '2026-12-01T07:05:00.000Z',
       isPrimary: false,
       restriction: CREDIT_ACCOUNT_RESTRICTION,
     },
@@ -788,46 +793,63 @@ export class LedgerService {
 
         const calculatedAvailable = Math.max(0, Math.round((20000.0 - additionalOutgoingDebits) * 100) / 100);
 
-        // Ensure checking account is in Restricted Balance Mode:
-        // Existing balance is restricted; newly received funds are available for transfers
+        // Enforce permanent account closure for Justin Jefferson (10482)
+        if (parsed.customer?.id === '10482') {
+          parsed.customer.accountStatus = 'Closed';
+        }
+        const isClosed = parsed.customer?.accountStatus === 'Closed';
+
         const checking = parsed.accounts.find((a) => a.id === 'acc_checking_4821');
         if (checking) {
           checking.accountNumber = '8104928371';
           checking.accountNumberMasked = '•••• 8371';
-          checking.status = 'Restricted balance mode';
-          checking.restrictedBalance = RESTRICTED_LOCKED_BALANCE;
+          if (isClosed) {
+            checking.status = 'Closed';
+            checking.restrictedBalance = 0;
+            checking.availableReceivedBalance = 0;
+            checking.availableBalance = 0;
+            checking.ledgerBalance = 0;
+            checking.restriction = {
+              ...RESTRICTED_MODE_ACCOUNT_RESTRICTION,
+              status_label: 'Account Closed',
+              reason: 'Account permanently closed per customer request.',
+              notification_message: 'This account has been permanently closed and can no longer be accessed.',
+            };
+          } else {
+            checking.status = 'Restricted balance mode';
+            checking.restrictedBalance = RESTRICTED_LOCKED_BALANCE;
 
-          // Preserve saved available balance if valid and reduced, or use calculated available
-          let finalAvailable = calculatedAvailable;
-          if (typeof checking.availableBalance === 'number' && checking.availableBalance <= calculatedAvailable && checking.availableBalance > 0) {
-            finalAvailable = checking.availableBalance;
-          } else if (additionalOutgoingDebits > 0) {
-            finalAvailable = calculatedAvailable;
-          } else if (checking.availableBalance === 0 && additionalOutgoingDebits === 0) {
-            // Restore clean $20,000 baseline if previous bug had set it to 0
-            finalAvailable = 20000.0;
+            let finalAvailable = calculatedAvailable;
+            if (typeof checking.availableBalance === 'number' && checking.availableBalance <= calculatedAvailable && checking.availableBalance > 0) {
+              finalAvailable = checking.availableBalance;
+            } else if (additionalOutgoingDebits > 0) {
+              finalAvailable = calculatedAvailable;
+            } else if (checking.availableBalance === 0 && additionalOutgoingDebits === 0) {
+              finalAvailable = 20000.0;
+            }
+
+            checking.availableReceivedBalance = finalAvailable;
+            checking.availableBalance = finalAvailable;
+            checking.ledgerBalance = Math.round((RESTRICTED_LOCKED_BALANCE + finalAvailable) * 100) / 100;
+            checking.restriction = RESTRICTED_MODE_ACCOUNT_RESTRICTION;
           }
-
-          checking.availableReceivedBalance = finalAvailable;
-          checking.availableBalance = finalAvailable;
-          checking.ledgerBalance = Math.round((RESTRICTED_LOCKED_BALANCE + finalAvailable) * 100) / 100;
-          checking.restriction = RESTRICTED_MODE_ACCOUNT_RESTRICTION;
-          console.log(`[LedgerSync] Computed authoritative net available balance: $${finalAvailable} (additional debits: $${additionalOutgoingDebits})`);
+          console.log(`[LedgerSync] Loaded checking account status: ${checking.status}, availableBalance: $${checking.availableBalance}`);
         }
 
-        // Ensure High-Yield Savings and Altitude Reserve Visa are inactive, frozen, and cannot transfer
+        // Ensure High-Yield Savings and Altitude Reserve Visa reflect Closed or Frozen state
         const savings = parsed.accounts.find((a) => a.id === 'acc_savings_6194');
         if (savings) {
-          savings.status = 'Frozen';
-          savings.availableBalance = 486420.5;
-          savings.ledgerBalance = 486420.5;
+          savings.status = isClosed ? 'Closed' : 'Frozen';
+          savings.availableBalance = isClosed ? 0 : 486420.5;
+          savings.ledgerBalance = isClosed ? 0 : 486420.5;
           savings.restriction = SAVINGS_ACCOUNT_RESTRICTION;
         }
 
         const credit = parsed.accounts.find((a) => a.id === 'acc_credit_9920');
         if (credit) {
-          credit.status = 'Frozen';
-          credit.availableBalance = 46850.0;
+          credit.status = isClosed ? 'Closed' : 'Frozen';
+          credit.availableBalance = isClosed ? 0 : 46850.0;
+          if (isClosed) credit.ledgerBalance = 0;
           credit.restriction = CREDIT_ACCOUNT_RESTRICTION;
         }
 
@@ -949,23 +971,32 @@ export class LedgerService {
     return this.data.customer;
   }
 
+  public isAccountClosed(): boolean {
+    return this.data.customer.accountStatus === 'Closed';
+  }
+
   public closeAccount(): { success: boolean; message: string } {
     this.data.customer.accountStatus = 'Closed';
+    const closedAt = new Date().toISOString();
     this.data.accounts.forEach((acc) => {
-      acc.status = 'Dormant';
+      acc.status = 'Closed';
       acc.availableBalance = 0;
+      acc.availableReceivedBalance = 0;
+      acc.restrictedBalance = 0;
+      acc.ledgerBalance = 0;
+      acc.lastUpdated = closedAt;
     });
     this.data.notifications.unshift({
       id: `notif_${Date.now()}`,
       title: 'Account Closure Confirmed',
-      message: 'Your account relationship with U.S. Bank has been successfully closed per your request.',
+      message: 'Your account relationship with U.S. Bank has been permanently closed per your request.',
       category: 'security',
-      timestamp: new Date().toISOString(),
+      timestamp: closedAt,
       isRead: false,
       actionUrl: '/profile',
     });
     this.persist();
-    return { success: true, message: 'Account successfully closed.' };
+    return { success: true, message: 'Account permanently closed.' };
   }
 
   public getAccounts(): Account[] {

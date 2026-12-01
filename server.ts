@@ -36,6 +36,16 @@ function authMiddleware(req: Request, res: Response, next: () => void) {
     // Return unauthorized for protected API endpoints
     return res.status(401).json({ error: 'Unauthorized: Session authentication token required' });
   }
+  if (
+    ledgerService.isAccountClosed() &&
+    req.path !== '/auth/logout' &&
+    req.path !== '/account/close'
+  ) {
+    return res.status(403).json({
+      error: 'Account Closed: The Justin Jefferson U.S. Bank account (Client ID: 10482) has been permanently closed and can no longer be accessed.',
+      accountClosed: true,
+    });
+  }
   next();
 }
 
@@ -84,6 +94,14 @@ app.post('/api/auth/login', (req: Request, res: Response) => {
     });
   }
 
+  // Check if account is permanently closed
+  if (ledgerService.isAccountClosed()) {
+    return res.status(403).json({
+      error: 'Account Closed: The Justin Jefferson U.S. Bank account (Client ID: 10482) has been permanently closed and can no longer be opened or accessed.',
+      accountClosed: true,
+    });
+  }
+
   // Reset rate limiting on success
   loginAttempts.delete(rateKey);
 
@@ -111,6 +129,12 @@ app.post('/api/auth/logout', (req: Request, res: Response) => {
 });
 
 app.get('/api/auth/me', (_req: Request, res: Response) => {
+  if (ledgerService.isAccountClosed()) {
+    return res.status(403).json({
+      error: 'Account Closed: The Justin Jefferson U.S. Bank account (Client ID: 10482) has been permanently closed and can no longer be accessed.',
+      accountClosed: true,
+    });
+  }
   const customer = ledgerService.getCustomer();
   const accounts = ledgerService.getAccounts();
   return res.json({ customer, accounts });
@@ -145,6 +169,7 @@ app.put('/api/customer', (req: Request, res: Response) => {
 app.post('/api/account/close', (_req: Request, res: Response) => {
   try {
     const result = ledgerService.closeAccount();
+    activeSessions.clear();
     return res.json(result);
   } catch (err: any) {
     return res.status(400).json({ error: err.message || 'Account closure failed' });

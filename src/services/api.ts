@@ -58,9 +58,13 @@ export const api = {
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        if (response.status === 401 && !endpoint.includes('/login')) {
+        if ((response.status === 401 || response.status === 403 || data.accountClosed) && !endpoint.includes('/login')) {
           this.clearToken();
           window.dispatchEvent(new CustomEvent('auth:expired'));
+        }
+        if (data.accountClosed) {
+          this.clearToken();
+          window.dispatchEvent(new CustomEvent('account:closed', { detail: { message: data.error } }));
         }
         throw new Error(data.error || `Request failed with status ${response.status}`);
       }
@@ -106,6 +110,13 @@ export const api = {
 
   async getMe() {
     const res = await this.request<{ customer: Customer; accounts: Account[] }>('/api/auth/me');
+    if (res?.customer?.accountStatus === 'Closed') {
+      this.clearToken();
+      window.dispatchEvent(new CustomEvent('account:closed'));
+      throw new Error(
+        'Account Closed: The Justin Jefferson U.S. Bank account (Client ID: 10482) has been permanently closed and can no longer be accessed.'
+      );
+    }
     try {
       if (res && Array.isArray(res.accounts)) {
         res.accounts.forEach((a) => {
@@ -137,9 +148,16 @@ export const api = {
   },
 
   async closeAccount() {
-    return this.request<{ success: boolean; message: string }>('/api/account/close', {
+    const res = await this.request<{ success: boolean; message: string }>('/api/account/close', {
       method: 'POST',
     });
+    try {
+      localLedger.closeAccount();
+    } catch {
+      // ignore
+    }
+    this.clearToken();
+    return res;
   },
 
   async getAccounts() {

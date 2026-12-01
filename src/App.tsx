@@ -85,17 +85,22 @@ export default function App() {
         timeoutPromise,
       ])) as any;
 
-      if (meRes && meRes.customer) {
+      if (meRes && meRes.customer && meRes.customer.accountStatus !== 'Closed') {
         setCustomer(meRes.customer);
         setAccounts(meRes.accounts || []);
         setNotifications(notifRes || []);
         setIsAuthenticated(true);
       } else {
+        api.clearToken();
+        setCustomer(null);
+        setAccounts([]);
         setIsAuthenticated(false);
       }
     } catch (err) {
       console.warn('Session expired or invalid:', err);
       api.clearToken();
+      setCustomer(null);
+      setAccounts([]);
       setIsAuthenticated(false);
     } finally {
       setIsLoadingAuth(false);
@@ -106,14 +111,28 @@ export default function App() {
     checkInitialAuth();
 
     const handleExpired = () => {
+      setCustomer(null);
+      setAccounts([]);
       setIsAuthenticated(false);
+      setViewMode('public');
     };
 
     window.addEventListener('auth:expired', handleExpired);
-    return () => window.removeEventListener('auth:expired', handleExpired);
+    window.addEventListener('account:closed', handleExpired);
+    return () => {
+      window.removeEventListener('auth:expired', handleExpired);
+      window.removeEventListener('account:closed', handleExpired);
+    };
   }, []);
 
   const handleLoginSuccess = (cust: Customer, accs: Account[]) => {
+    if (cust?.accountStatus === 'Closed') {
+      api.clearToken();
+      setCustomer(null);
+      setAccounts([]);
+      setIsAuthenticated(false);
+      return;
+    }
     setCustomer(cust);
     setAccounts(accs);
     setIsAuthenticated(true);
@@ -177,8 +196,8 @@ export default function App() {
     );
   }
 
-  // If not signed in, show public landing home page with login modal
-  if (!isAuthenticated || !customer) {
+  // If not signed in or account is permanently closed, show public landing home page
+  if (!isAuthenticated || !customer || customer.accountStatus === 'Closed') {
     return <PublicHomePage onLoginSuccess={handleLoginSuccess} />;
   }
 

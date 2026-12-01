@@ -71,7 +71,7 @@ export interface Account {
   routingNumber: string;
   routingNumberMasked: string;
   type: 'checking' | 'savings' | 'credit';
-  status: 'Active' | 'Dormant' | 'Frozen' | 'Transfers Temporarily Restricted' | 'Restricted balance mode';
+  status: 'Active' | 'Dormant' | 'Frozen' | 'Closed' | 'Transfers Temporarily Restricted' | 'Restricted balance mode';
   currency: 'USD';
   availableBalance: number;
   ledgerBalance: number;

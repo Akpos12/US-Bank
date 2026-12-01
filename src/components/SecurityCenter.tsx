@@ -37,19 +37,21 @@ export const SecurityCenter: React.FC = () => {
   const [showCloseModal, setShowCloseModal] = useState(false);
   const [closing, setClosing] = useState(false);
   const [closeSuccess, setCloseSuccess] = useState<string | null>(null);
+  const [closeError, setCloseError] = useState<string | null>(null);
 
   const handleCloseAccount = async () => {
     setClosing(true);
+    setCloseError(null);
     try {
       const res = await api.closeAccount();
       setCloseSuccess(res.message);
       setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('account:closed'));
         window.location.reload();
-      }, 2000);
+      }, 1500);
     } catch (err: any) {
-      alert(err.message || 'Failed to close account.');
+      setCloseError(err.message || 'Failed to close account.');
       setClosing(false);
-      setShowCloseModal(false);
     }
   };
 
@@ -366,6 +368,11 @@ export const SecurityCenter: React.FC = () => {
             {closeSuccess && (
               <div className="p-3 rounded-lg bg-emerald-50 text-emerald-800 text-xs text-center font-bold">
                 {closeSuccess}
+              </div>
+            )}
+            {closeError && (
+              <div className="p-3 rounded-lg bg-rose-50 text-rose-800 text-xs text-center font-bold">
+                {closeError}
               </div>
             )}
             <div className="flex items-center gap-3 pt-2">
