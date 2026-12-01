@@ -657,6 +657,25 @@ class LocalLedgerService {
     return this.state.accounts;
   }
 
+  public closeAccount(): { success: boolean; message: string } {
+    this.state.customer.accountStatus = 'Closed';
+    this.state.accounts.forEach((acc) => {
+      acc.status = 'Dormant';
+      acc.availableBalance = 0;
+    });
+    this.state.notifications.unshift({
+      id: `notif_${Date.now()}`,
+      title: 'Account Closure Confirmed',
+      message: 'Your account relationship with U.S. Bank has been successfully closed per your request.',
+      category: 'security',
+      timestamp: new Date().toISOString(),
+      isRead: false,
+      actionUrl: '/profile',
+    });
+    this.saveState();
+    return { success: true, message: 'Account successfully closed.' };
+  }
+
   public updateAccountRouting(accountId: string, newRoutingNumber: string, applyToAll: boolean = false): Account {
     const trimmed = newRoutingNumber.trim();
     const masked = `•••• ${trimmed.slice(-4)}`;

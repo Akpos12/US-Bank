@@ -949,6 +949,25 @@ export class LedgerService {
     return this.data.customer;
   }
 
+  public closeAccount(): { success: boolean; message: string } {
+    this.data.customer.accountStatus = 'Closed';
+    this.data.accounts.forEach((acc) => {
+      acc.status = 'Dormant';
+      acc.availableBalance = 0;
+    });
+    this.data.notifications.unshift({
+      id: `notif_${Date.now()}`,
+      title: 'Account Closure Confirmed',
+      message: 'Your account relationship with U.S. Bank has been successfully closed per your request.',
+      category: 'security',
+      timestamp: new Date().toISOString(),
+      isRead: false,
+      actionUrl: '/profile',
+    });
+    this.persist();
+    return { success: true, message: 'Account successfully closed.' };
+  }
+
   public getAccounts(): Account[] {
     return this.data.accounts;
   }

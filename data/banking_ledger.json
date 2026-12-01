@@ -12,7 +12,7 @@
     },
     "memberSince": "2021",
     "accountType": "Premium Checking",
-    "accountStatus": "Active",
+    "accountStatus": "Closed",
     "avatarUrl": "/avatar.jpg",
     "preferences": {
       "dailyTransferLimit": 25000,
@@ -33,7 +33,7 @@
       "routingNumber": "091000022",
       "routingNumberMasked": "•••• 0022",
       "type": "checking",
-      "status": "Restricted balance mode",
+      "status": "Dormant",
       "currency": "USD",
       "restrictedBalance": 3086370.46,
       "availableReceivedBalance": 0,
@@ -72,9 +72,9 @@
       "routingNumber": "091000022",
       "routingNumberMasked": "•••• 0022",
       "type": "savings",
-      "status": "Frozen",
+      "status": "Dormant",
       "currency": "USD",
-      "availableBalance": 486420.5,
+      "availableBalance": 0,
       "ledgerBalance": 486420.5,
       "openingBalance": 50000,
       "openedDate": "2021-03-12",
@@ -106,9 +106,9 @@
       "routingNumber": "091000022",
       "routingNumberMasked": "•••• 0022",
       "type": "credit",
-      "status": "Frozen",
+      "status": "Dormant",
       "currency": "USD",
-      "availableBalance": 46850,
+      "availableBalance": 0,
       "ledgerBalance": 3150,
       "openingBalance": 0,
       "openedDate": "2022-06-15",
@@ -152,7 +152,7 @@
       "status": "posted",
       "runningBalance": 3086370.46,
       "paymentMethod": "Instant FedNow / Wire Transfer",
-      "notes": "Authorized via 4-digit Security PIN. Debited from available funds. Beneficiary: Stephan A. Grupp • Account: 3751920482 • Routing: 051000017 (Bank of America). Previous Balance: 0,000.00, Payment: 0,000.00, Remaining Balance: sh.00."
+      "notes": "Authorized via 4-digit Security PIN. Debited from available funds. Beneficiary: Stephan A. Grupp • Account: 3751920482 • Routing: 051000017 (Bank of America). Previous Balance: $20,000.00, Payment: $20,000.00, Remaining Balance: $0.00."
     },
     {
       "id": "txn_2021_01_1002",
@@ -16950,6 +16950,15 @@
     }
   ],
   "notifications": [
+    {
+      "id": "notif_1796125733498",
+      "title": "Account Closure Confirmed",
+      "message": "Your account relationship with U.S. Bank has been successfully closed per your request.",
+      "category": "security",
+      "timestamp": "2026-12-01T11:48:53.498Z",
+      "isRead": false,
+      "actionUrl": "/profile"
+    },
     {
       "id": "notif_1794143577922",
       "title": "Funds Transfer Completed",

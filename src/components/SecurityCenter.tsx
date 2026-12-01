@@ -34,6 +34,25 @@ export const SecurityCenter: React.FC = () => {
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
+  const [showCloseModal, setShowCloseModal] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [closeSuccess, setCloseSuccess] = useState<string | null>(null);
+
+  const handleCloseAccount = async () => {
+    setClosing(true);
+    try {
+      const res = await api.closeAccount();
+      setCloseSuccess(res.message);
+      setTimeout(() => {
+        window.location.reload();
+      }, 2000);
+    } catch (err: any) {
+      alert(err.message || 'Failed to close account.');
+      setClosing(false);
+      setShowCloseModal(false);
+    }
+  };
+
   const fetchSessions = async () => {
     try {
       const data = await api.getSecuritySessions();
@@ -314,6 +333,59 @@ export const SecurityCenter: React.FC = () => {
           </form>
         </div>
       </div>
+
+      {/* Account Closure Section */}
+      <div className="bg-white rounded-2xl border border-rose-200 shadow-xs p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-6">
+        <div>
+          <h3 className="text-sm font-bold text-rose-900 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-600" />
+            Close Bank Relationship & Accounts
+          </h3>
+          <p className="text-xs text-slate-500 mt-1 max-w-xl">
+            Permanently close your checking, savings, and investment accounts with U.S. Bank. Once closed, active electronic transfers and card access will be deactivated.
+          </p>
+        </div>
+        <button
+          onClick={() => setShowCloseModal(true)}
+          className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-all shadow-xs shrink-0"
+        >
+          Close Account
+        </button>
+      </div>
+
+      {showCloseModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+            <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <h3 className="text-lg font-black text-slate-900 text-center">Confirm Account Closure</h3>
+            <p className="text-xs text-slate-600 text-center">
+              Are you sure you want to close your account with U.S. Bank? This action will deactivate all accounts, clear pending balance allocations, and archive your relationship records.
+            </p>
+            {closeSuccess && (
+              <div className="p-3 rounded-lg bg-emerald-50 text-emerald-800 text-xs text-center font-bold">
+                {closeSuccess}
+              </div>
+            )}
+            <div className="flex items-center gap-3 pt-2">
+              <button
+                onClick={() => setShowCloseModal(false)}
+                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleCloseAccount}
+                disabled={closing}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-50"
+              >
+                {closing ? 'Processing...' : 'Yes, Close Account'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

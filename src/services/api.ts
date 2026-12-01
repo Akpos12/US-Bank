@@ -136,6 +136,12 @@ export const api = {
     });
   },
 
+  async closeAccount() {
+    return this.request<{ success: boolean; message: string }>('/api/account/close', {
+      method: 'POST',
+    });
+  },
+
   async getAccounts() {
     const accs = await this.request<Account[]>('/api/accounts');
     try {

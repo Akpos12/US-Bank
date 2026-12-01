@@ -142,6 +142,15 @@ app.put('/api/customer', (req: Request, res: Response) => {
   }
 });
 
+app.post('/api/account/close', (_req: Request, res: Response) => {
+  try {
+    const result = ledgerService.closeAccount();
+    return res.json(result);
+  } catch (err: any) {
+    return res.status(400).json({ error: err.message || 'Account closure failed' });
+  }
+});
+
 // --- Accounts Endpoints ---
 app.get('/api/accounts', (_req: Request, res: Response) => {
   return res.json(ledgerService.getAccounts());
